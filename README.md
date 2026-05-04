@@ -107,6 +107,7 @@ Current dashboard panels:
 - vLLM process memory
 
 GPU utilization and true GPU memory usage are not exposed by the current vLLM `/metrics` endpoint. To show those, add a GPU exporter on the machine running vLLM, such as DCGM exporter or an `nvidia-smi` exporter.
+<img width="1440" height="723" alt="스크린샷 2026-05-04 오전 1 46 35" src="https://github.com/user-attachments/assets/eb16964d-5ab1-42d8-aae7-955f1fd80ec5" />
 
 ## API
 
