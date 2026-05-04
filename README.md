@@ -1,37 +1,169 @@
 # mini LLM serving system
 
-A compact FastAPI serving stack for demonstrating how an LLM API can sit in front of vLLM with request queueing, bounded concurrency, basic metrics, and mock autoscaling.
+A compact FastAPI serving stack that demonstrates how an LLM API can sit in front of vLLM with request queueing, bounded concurrency, mock autoscaling, and Prometheus/Grafana observability.
 
-## What is included
+The project is intentionally small: FastAPI owns request management, queueing, concurrency limits, and serving-layer metrics. vLLM stays focused on model inference and exposes engine metrics through its own `/metrics` endpoint.
 
-- `POST /chat`: accepts a prompt and returns generated text.
-- `GET /health`: basic app and inference backend status.
-- `GET /metrics`: Prometheus metrics for queue size, inflight requests, latency histograms, token counters, rejected requests, completed requests, and worker count.
-- `GET /metrics/json`: compact JSON metrics for quick debugging.
-- `GET /queue/status`: queue capacity and worker pool status.
-- In-memory `asyncio.Queue` with a configurable max size.
-- Worker pool with a semaphore-based concurrency limit.
-- Mock autoscaler that adds/removes workers based on queue depth and average latency.
-- Docker Compose for the API, Prometheus, and Grafana, configured to call and observe a remote vLLM OpenAI-compatible endpoint.
+## Architecture
 
-## Local development
+```mermaid
+flowchart LR
+    Client[Client] -->|POST /chat| API[FastAPI API Layer]
+    API --> RateLimit[In-memory Rate Limiter]
+    RateLimit --> Queue[asyncio.Queue]
+    Queue --> Workers[Worker Pool]
+    Workers --> Semaphore[Concurrency Semaphore]
+    Semaphore -->|OpenAI-compatible HTTP| VLLM[Remote vLLM Server]
+    VLLM --> Workers
+    Workers --> API
+    API --> Client
+
+    API -->|/metrics| Prometheus[Prometheus]
+    VLLM -->|/metrics| Prometheus
+    Prometheus --> Grafana[Grafana Dashboard]
+```
+
+## Request Flow
+
+1. A client sends `POST /chat` with a prompt.
+2. FastAPI checks the in-memory rate limit.
+3. The request is wrapped as a `ChatJob` and placed into an `asyncio.Queue`.
+4. A background worker pulls the job from the queue.
+5. A semaphore limits how many inference calls can run at the same time.
+6. The worker calls the remote vLLM OpenAI-compatible `/v1/chat/completions` endpoint.
+7. The worker records latency, token, queue, and request metrics.
+8. The original `/chat` request receives the generated text.
+
+Every request is sent to vLLM with a fixed long prefix in `app/services/request_queue.py`. This makes prefix/KV-cache behavior easier to observe during repeated requests.
+
+## Layers
+
+**API Layer**
+
+- `POST /chat`: accepts prompt requests.
+- `GET /health`: reports API health and inference backend type.
+- `GET /queue/status`: shows queue capacity, current queue depth, inflight requests, worker count, and concurrency limit.
+- `GET /metrics`: exposes Prometheus metrics.
+- `GET /metrics/json`: exposes compact debug metrics as JSON.
+
+**Queue Layer**
+
+- Uses an in-memory `asyncio.Queue`.
+- `MAX_QUEUE_SIZE` controls how many requests can wait.
+- If the queue is full, `/chat` returns `429 Too Many Requests`.
+
+**Concurrency Layer**
+
+- Workers process queued requests in the background.
+- `MAX_CONCURRENCY` controls how many vLLM calls can run at once.
+- This protects FastAPI and vLLM from unbounded burst traffic.
+
+**Inference Layer**
+
+- `app/services/inference.py` calls vLLM using OpenAI-compatible HTTP.
+- Local tests can use `MOCK_INFERENCE=true`.
+- Docker Compose is configured to call a remote vLLM endpoint, such as a Colab vLLM server exposed through Cloudflare Tunnel.
+
+**Mock Autoscaling Layer**
+
+- `app/services/autoscaler.py` periodically checks queue depth and average latency.
+- If `queue depth > SCALE_UP_QUEUE_DEPTH`, worker count increases.
+- If `average latency > SCALE_UP_LATENCY_SECONDS`, worker count increases.
+- If `queue depth < SCALE_DOWN_QUEUE_DEPTH` for `SCALE_DOWN_IDLE_SECONDS`, worker count decreases.
+- Worker count stays within `MIN_WORKERS` and `MAX_WORKERS`.
+
+## Observability
+
+```mermaid
+flowchart LR
+    API[FastAPI /metrics] --> Prometheus[Prometheus]
+    VLLM[vLLM /metrics] --> Prometheus
+    Prometheus --> Grafana[Grafana]
+
+    API --> ServingMetrics[Queue depth<br/>Inflight requests<br/>Request latency<br/>Error rate<br/>Worker count]
+    VLLM --> EngineMetrics[Input/output tokens per second<br/>KV cache usage<br/>Prefix cache hit ratio<br/>vLLM process memory]
+```
+
+Prometheus scrapes:
+
+- FastAPI: `api:8000/metrics`
+- vLLM: the Cloudflare tunnel `/metrics` endpoint configured in `observability/prometheus.yml`
+
+Grafana is provisioned with:
+
+- Prometheus datasource
+- `Mini LLM Serving` dashboard
+
+Current dashboard panels:
+
+- Request latency distribution: P50, P95, P99
+- Request error rate
+- Request rate
+- Queue depth, inflight requests, worker count
+- vLLM input/output tokens per second
+- vLLM KV cache usage
+- vLLM prefix cache hit ratio
+- Queue wait P95 vs inference P95
+- vLLM process memory
+
+GPU utilization and true GPU memory usage are not exposed by the current vLLM `/metrics` endpoint. To show those, add a GPU exporter on the machine running vLLM, such as DCGM exporter or an `nvidia-smi` exporter.
+
+## API
+
+```bash
+curl -X POST http://localhost:8000/chat \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Explain request queues for LLM serving in one paragraph.",
+    "max_tokens": 128,
+    "temperature": 0.2
+  }'
+```
+
+Health:
+
+```bash
+curl http://localhost:8000/health
+```
+
+Queue status:
+
+```bash
+curl http://localhost:8000/queue/status
+```
+
+Prometheus metrics:
+
+```bash
+curl http://localhost:8000/metrics
+```
+
+JSON debug metrics:
+
+```bash
+curl http://localhost:8000/metrics/json
+```
+
+## Local Development
+
+Use mock inference when you only want to test FastAPI, queueing, concurrency limits, autoscaling, and metrics without vLLM:
 
 ```bash
 uv sync
 MOCK_INFERENCE=true uv run fastapi dev app/main.py
 ```
 
-Then try:
+Then send a chat request:
 
 ```bash
 curl -X POST http://localhost:8000/chat \
   -H "Content-Type: application/json" \
-  -d '{"prompt":"Explain request queues for LLM serving in one paragraph.","max_tokens":128}'
+  -d '{"prompt":"Say hello briefly.","max_tokens":32}'
 ```
 
-## Docker demo
+## Docker Demo
 
-Set `VLLM_BASE_URL` in `.env` to your remote vLLM endpoint, for example a Cloudflare tunnel URL:
+Set `VLLM_BASE_URL` in `.env` to your remote vLLM endpoint:
 
 ```env
 VLLM_BASE_URL=https://your-tunnel.trycloudflare.com/v1
@@ -39,33 +171,76 @@ VLLM_MODEL=Qwen/Qwen3-0.6B
 MOCK_INFERENCE=false
 ```
 
+Prometheus also needs the vLLM metrics endpoint. If the Cloudflare tunnel changes, update `observability/prometheus.yml`:
+
+```yaml
+scrape_configs:
+  - job_name: vllm-remote
+    scheme: https
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - your-tunnel.trycloudflare.com
+```
+
+Start the stack:
+
 ```bash
 docker compose up --build
 ```
 
-The API runs on `http://localhost:8000` and forwards inference calls to `VLLM_BASE_URL`.
+Services:
 
-Prometheus runs on `http://localhost:9090`. Grafana runs on `http://localhost:3000` with `admin` / `admin`.
+- FastAPI: `http://localhost:8000`
+- Prometheus: `http://localhost:9090`
+- Grafana: `http://localhost:3000`
 
-Prometheus scrapes both:
+Grafana login:
 
-- FastAPI: `api:8000/metrics`
-- vLLM: the Cloudflare tunnel `/metrics` endpoint configured in `observability/prometheus.yml`
+```text
+admin / admin
+```
 
-If your Cloudflare tunnel URL changes, update both `.env` and `observability/prometheus.yml`.
+## Useful PromQL
 
-Useful PromQL examples:
+Request P95 latency:
 
 ```promql
-histogram_quantile(0.95, rate(llm_inference_latency_seconds_bucket[5m]))
-rate(llm_completion_tokens_total[1m])
-llm_queue_depth
-{job="vllm-remote", __name__=~".*kv.*|.*cache.*|.*gpu.*memory.*"}
+histogram_quantile(0.95, rate(llm_request_latency_seconds_bucket[5m]))
+```
+
+Error rate:
+
+```promql
+(rate(llm_failed_requests_total[5m]) + sum(rate(llm_rejected_requests_total[5m])))
+/
+clamp_min(rate(llm_requests_total[5m]) + sum(rate(llm_rejected_requests_total[5m])), 1)
+```
+
+vLLM input/output token throughput:
+
+```promql
+rate(vllm:prompt_tokens_total{job="vllm-remote"}[1m])
+rate(vllm:generation_tokens_total{job="vllm-remote"}[1m])
+```
+
+KV cache usage:
+
+```promql
+vllm:kv_cache_usage_perc{job="vllm-remote"}
+```
+
+Prefix cache hit ratio:
+
+```promql
+rate(vllm:prefix_cache_hits_total{job="vllm-remote"}[1m])
+/
+clamp_min(rate(vllm:prefix_cache_queries_total{job="vllm-remote"}[1m]), 1)
 ```
 
 ## Configuration
 
-Copy `.env.example` to `.env` if you want a local config file. The most useful knobs are:
+Copy `.env.example` to `.env` if needed. The most important knobs are:
 
 - `VLLM_BASE_URL`
 - `VLLM_MODEL`
@@ -79,9 +254,12 @@ Copy `.env.example` to `.env` if you want a local config file. The most useful k
 - `SCALE_UP_LATENCY_SECONDS`
 - `SCALE_DOWN_QUEUE_DEPTH`
 - `SCALE_DOWN_IDLE_SECONDS`
+- `RATE_LIMIT_REQUESTS`
+- `RATE_LIMIT_WINDOW_SECONDS`
 
 ## Test
 
 ```bash
 uv run pytest
+uv run ruff check .
 ```
