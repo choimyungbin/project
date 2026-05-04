@@ -3,6 +3,8 @@ import os
 from fastapi.testclient import TestClient
 
 os.environ["MOCK_INFERENCE"] = "true"
+os.environ["RATE_LIMIT_REQUESTS"] = "2"
+os.environ["RATE_LIMIT_WINDOW_SECONDS"] = "60"
 
 from app.main import app
 
@@ -31,3 +33,15 @@ def test_chat_uses_queue_and_worker() -> None:
     assert response.status_code == 200
     assert body["text"] == "mock response: hello"
     assert body["worker_id"].startswith("worker-")
+
+
+def test_chat_rate_limit() -> None:
+    with TestClient(app) as client:
+        first = client.post("/chat", json={"prompt": "one", "max_tokens": 16})
+        second = client.post("/chat", json={"prompt": "two", "max_tokens": 16})
+        third = client.post("/chat", json={"prompt": "three", "max_tokens": 16})
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert third.status_code == 429
+    assert third.json()["detail"] == "rate limit exceeded"

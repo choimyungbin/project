@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     autoscale_interval_seconds: int = Field(default=10, alias="AUTOSCALE_INTERVAL_SECONDS")
     request_timeout_seconds: int = Field(default=120, alias="REQUEST_TIMEOUT_SECONDS")
 
+    rate_limit_requests: int = Field(default=60, alias="RATE_LIMIT_REQUESTS")
+    rate_limit_window_seconds: int = Field(default=60, alias="RATE_LIMIT_WINDOW_SECONDS")
+
 
 settings = Settings()
-
