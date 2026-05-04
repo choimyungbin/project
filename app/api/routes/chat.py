@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 
 from app.api.deps import RateLimiterDep, RequestQueueDep
 from app.schemas import ChatRequest, ChatResponse
+from app.services import prometheus_metrics
 from app.services.request_queue import QueueFullError
 
 router = APIRouter(tags=["chat"])
@@ -16,6 +17,7 @@ async def chat(
 ) -> ChatResponse:
     client_host = request.client.host if request.client else "unknown"
     if not rate_limiter.allow(client_host):
+        prometheus_metrics.REJECTED_REQUESTS_TOTAL.labels(reason="rate_limit").inc()
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="rate limit exceeded",

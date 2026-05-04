@@ -15,12 +15,12 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "rps"
+          "unit": "s"
         },
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 8,
         "x": 0,
         "y": 0
@@ -38,12 +38,98 @@
       },
       "targets": [
         {
+          "expr": "histogram_quantile(0.50, rate(llm_request_latency_seconds_bucket[5m]))",
+          "legendFormat": "P50 request",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, rate(llm_request_latency_seconds_bucket[5m]))",
+          "legendFormat": "P95 request",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, rate(llm_request_latency_seconds_bucket[5m]))",
+          "legendFormat": "P99 request",
+          "refId": "C"
+        }
+      ],
+      "title": "Request Latency Distribution",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "expr": "(rate(llm_failed_requests_total[5m]) + sum(rate(llm_rejected_requests_total[5m]))) / clamp_min(rate(llm_requests_total[5m]) + sum(rate(llm_rejected_requests_total[5m])), 1)",
+          "legendFormat": "error rate",
+          "refId": "A"
+        }
+      ],
+      "title": "Request Error Rate",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "rps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
           "expr": "rate(llm_completed_requests_total[1m])",
           "legendFormat": "completed req/s",
           "refId": "A"
         },
         {
-          "expr": "rate(llm_rejected_requests_total[1m])",
+          "expr": "sum(rate(llm_rejected_requests_total[1m]))",
           "legendFormat": "rejected req/s",
           "refId": "B"
         }
@@ -61,12 +147,12 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 0
+        "x": 0,
+        "y": 7
       },
-      "id": 2,
+      "id": 4,
       "options": {
         "legend": {
           "displayMode": "list",
@@ -85,7 +171,7 @@
         },
         {
           "expr": "llm_inflight_requests",
-          "legendFormat": "inflight",
+          "legendFormat": "inflight requests",
           "refId": "B"
         },
         {
@@ -94,55 +180,7 @@
           "refId": "C"
         }
       ],
-      "title": "Queue and Workers",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "Prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 0
-      },
-      "id": 3,
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.50, rate(llm_inference_latency_seconds_bucket[5m]))",
-          "legendFormat": "P50",
-          "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.95, rate(llm_inference_latency_seconds_bucket[5m]))",
-          "legendFormat": "P95",
-          "refId": "B"
-        },
-        {
-          "expr": "histogram_quantile(0.99, rate(llm_inference_latency_seconds_bucket[5m]))",
-          "legendFormat": "P99",
-          "refId": "C"
-        }
-      ],
-      "title": "Inference Latency",
+      "title": "System Queue and Inflight",
       "type": "timeseries"
     },
     {
@@ -157,58 +195,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 8
-      },
-      "id": 4,
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
-      },
-      "targets": [
-        {
-          "expr": "rate(llm_prompt_tokens_total[1m])",
-          "legendFormat": "prompt tokens/s",
-          "refId": "A"
-        },
-        {
-          "expr": "rate(llm_completion_tokens_total[1m])",
-          "legendFormat": "completion tokens/s",
-          "refId": "B"
-        },
-        {
-          "expr": "rate(llm_tokens_total[1m])",
-          "legendFormat": "total tokens/s",
-          "refId": "C"
-        }
-      ],
-      "title": "API Token Throughput",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "Prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 8,
         "x": 8,
-        "y": 8
+        "y": 7
       },
       "id": 5,
       "options": {
@@ -223,12 +213,17 @@
       },
       "targets": [
         {
-          "expr": "{job=\"vllm-remote\", __name__=~\".*cache.*usage.*|.*kv.*usage.*|.*gpu.*cache.*\"}",
-          "legendFormat": "{{__name__}}",
+          "expr": "rate(vllm:prompt_tokens_total{job=\"vllm-remote\"}[1m])",
+          "legendFormat": "input tokens/s",
           "refId": "A"
+        },
+        {
+          "expr": "rate(vllm:generation_tokens_total{job=\"vllm-remote\"}[1m])",
+          "legendFormat": "output tokens/s",
+          "refId": "B"
         }
       ],
-      "title": "vLLM KV Cache Usage",
+      "title": "vLLM Token Throughput",
       "type": "timeseries"
     },
     {
@@ -237,14 +232,16 @@
         "uid": "Prometheus"
       },
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "unit": "percentunit"
+        },
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 8,
         "x": 16,
-        "y": 8
+        "y": 7
       },
       "id": 6,
       "options": {
@@ -259,12 +256,136 @@
       },
       "targets": [
         {
-          "expr": "{job=\"vllm-remote\", __name__=~\".*gpu.*memory.*|.*memory.*usage.*|.*fragment.*\"}",
-          "legendFormat": "{{__name__}}",
+          "expr": "vllm:kv_cache_usage_perc{job=\"vllm-remote\"}",
+          "legendFormat": "KV cache usage",
           "refId": "A"
         }
       ],
-      "title": "vLLM GPU Memory Signals",
+      "title": "vLLM KV Cache Usage",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 14
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "expr": "rate(vllm:prefix_cache_hits_total{job=\"vllm-remote\"}[1m]) / clamp_min(rate(vllm:prefix_cache_queries_total{job=\"vllm-remote\"}[1m]), 1)",
+          "legendFormat": "prefix cache hit ratio",
+          "refId": "A"
+        }
+      ],
+      "title": "vLLM Prefix Cache Hit Ratio",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 14
+      },
+      "id": 8,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(llm_queue_latency_seconds_bucket[5m]))",
+          "legendFormat": "P95 queue wait",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, rate(llm_inference_latency_seconds_bucket[5m]))",
+          "legendFormat": "P95 inference",
+          "refId": "B"
+        }
+      ],
+      "title": "Queue vs Inference P95",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 14
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "expr": "process_resident_memory_bytes{job=\"vllm-remote\"}",
+          "legendFormat": "vLLM process RSS",
+          "refId": "A"
+        },
+        {
+          "expr": "process_virtual_memory_bytes{job=\"vllm-remote\"}",
+          "legendFormat": "vLLM process virtual memory",
+          "refId": "B"
+        }
+      ],
+      "title": "vLLM Process Memory",
       "type": "timeseries"
     }
   ],
@@ -287,6 +408,6 @@
   "timezone": "browser",
   "title": "Mini LLM Serving",
   "uid": "mini-llm-serving",
-  "version": 1,
+  "version": 2,
   "weekStart": ""
 }
