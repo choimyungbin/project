@@ -11,7 +11,7 @@ A compact FastAPI serving stack for demonstrating how an LLM API can sit in fron
 - In-memory `asyncio.Queue` with a configurable max size.
 - Worker pool with a semaphore-based concurrency limit.
 - Mock autoscaler that adds/removes workers based on queue depth and average latency.
-- Docker Compose with an API service and a vLLM OpenAI-compatible service.
+- Docker Compose for the API service, configured to call a remote vLLM OpenAI-compatible endpoint.
 
 ## Local development
 
@@ -30,17 +30,19 @@ curl -X POST http://localhost:8000/chat \
 
 ## Docker demo
 
+Set `VLLM_BASE_URL` in `.env` to your remote vLLM endpoint, for example a Cloudflare tunnel URL:
+
+```env
+VLLM_BASE_URL=https://your-tunnel.trycloudflare.com/v1
+VLLM_MODEL=Qwen/Qwen3-0.6B
+MOCK_INFERENCE=false
+```
+
 ```bash
 docker compose up --build
 ```
 
-The API runs on `http://localhost:8000`. vLLM is exposed on `http://localhost:8001` for direct debugging.
-
-The default compose model is `TinyLlama/TinyLlama-1.1B-Chat-v1.0`. Override it with:
-
-```bash
-VLLM_MODEL=your/model docker compose up --build
-```
+The API runs on `http://localhost:8000` and forwards inference calls to `VLLM_BASE_URL`.
 
 ## Configuration
 
@@ -64,4 +66,3 @@ Copy `.env.example` to `.env` if you want a local config file. The most useful k
 ```bash
 uv run pytest
 ```
-

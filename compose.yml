@@ -3,35 +3,26 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    env_file:
+      - .env
     environment:
-      PROJECT_NAME: mini LLM serving system
-      VLLM_BASE_URL: http://vllm:8000/v1
-      VLLM_MODEL: ${VLLM_MODEL:-TinyLlama/TinyLlama-1.1B-Chat-v1.0}
+      PROJECT_NAME: ${PROJECT_NAME:-mini LLM serving system}
+      VLLM_BASE_URL: ${VLLM_BASE_URL}
+      VLLM_MODEL: ${VLLM_MODEL:-Qwen/Qwen3-0.6B}
+      VLLM_API_KEY: ${VLLM_API_KEY:-}
+      MOCK_INFERENCE: ${MOCK_INFERENCE:-false}
       MAX_QUEUE_SIZE: ${MAX_QUEUE_SIZE:-100}
       MAX_CONCURRENCY: ${MAX_CONCURRENCY:-4}
       INITIAL_WORKERS: ${INITIAL_WORKERS:-2}
       MIN_WORKERS: ${MIN_WORKERS:-1}
       MAX_WORKERS: ${MAX_WORKERS:-8}
+      SCALE_UP_QUEUE_DEPTH: ${SCALE_UP_QUEUE_DEPTH:-20}
+      SCALE_UP_LATENCY_SECONDS: ${SCALE_UP_LATENCY_SECONDS:-2.0}
+      SCALE_DOWN_QUEUE_DEPTH: ${SCALE_DOWN_QUEUE_DEPTH:-5}
+      SCALE_DOWN_IDLE_SECONDS: ${SCALE_DOWN_IDLE_SECONDS:-180}
+      AUTOSCALE_INTERVAL_SECONDS: ${AUTOSCALE_INTERVAL_SECONDS:-10}
+      REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-120}
+      RATE_LIMIT_REQUESTS: ${RATE_LIMIT_REQUESTS:-60}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
     ports:
       - "8000:8000"
-    depends_on:
-      - vllm
-
-  vllm:
-    image: vllm/vllm-openai:latest
-    command:
-      - --model
-      - ${VLLM_MODEL:-TinyLlama/TinyLlama-1.1B-Chat-v1.0}
-      - --host
-      - 0.0.0.0
-      - --port
-      - "8000"
-    ports:
-      - "8001:8000"
-    volumes:
-      - hf-cache:/root/.cache/huggingface
-    environment:
-      HUGGING_FACE_HUB_TOKEN: ${HUGGING_FACE_HUB_TOKEN:-}
-
-volumes:
-  hf-cache:
