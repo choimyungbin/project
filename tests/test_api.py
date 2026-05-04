@@ -7,6 +7,7 @@ os.environ["RATE_LIMIT_REQUESTS"] = "2"
 os.environ["RATE_LIMIT_WINDOW_SECONDS"] = "60"
 
 from app.main import app
+from app.services.request_queue import LONG_PREFIX
 
 
 def test_health() -> None:
@@ -22,6 +23,14 @@ def test_metrics_shape() -> None:
         response = client.get("/metrics")
 
     assert response.status_code == 200
+    assert "llm_queue_depth" in response.text
+
+
+def test_metrics_json_shape() -> None:
+    with TestClient(app) as client:
+        response = client.get("/metrics/json")
+
+    assert response.status_code == 200
     assert "queue_size" in response.json()
 
 
@@ -31,7 +40,7 @@ def test_chat_uses_queue_and_worker() -> None:
 
     body = response.json()
     assert response.status_code == 200
-    assert body["text"] == "mock response: hello"
+    assert body["text"] == f"mock response: {LONG_PREFIX}\n\nhello"[:215]
     assert body["worker_id"].startswith("worker-")
 
 

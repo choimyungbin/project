@@ -1,9 +1,18 @@
 import asyncio
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
 from app.core.config import Settings
+
+
+@dataclass(frozen=True)
+class InferenceResult:
+    text: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
 
 
 class InferenceClient:
@@ -18,10 +27,17 @@ class InferenceClient:
     def backend_name(self) -> str:
         return "mock" if self._settings.mock_inference else "vllm-openai-compatible"
 
-    async def generate(self, prompt: str, max_tokens: int, temperature: float) -> str:
+    async def generate(
+        self, prompt: str, max_tokens: int, temperature: float
+    ) -> InferenceResult:
         if self._settings.mock_inference:
             await asyncio.sleep(0.05)
-            return f"mock response: {prompt[:200]}"
+            return InferenceResult(
+                text=f"mock response: {prompt[:200]}",
+                prompt_tokens=len(prompt.split()),
+                completion_tokens=3,
+                total_tokens=len(prompt.split()) + 3,
+            )
 
         headers = {}
         if self._settings.vllm_api_key:
@@ -36,8 +52,13 @@ class InferenceClient:
         response = await self._client.post("/chat/completions", json=payload, headers=headers)
         response.raise_for_status()
         data = response.json()
-        return data["choices"][0]["message"]["content"]
+        usage = data.get("usage") or {}
+        return InferenceResult(
+            text=data["choices"][0]["message"]["content"],
+            prompt_tokens=usage.get("prompt_tokens", 0),
+            completion_tokens=usage.get("completion_tokens", 0),
+            total_tokens=usage.get("total_tokens", 0),
+        )
 
     async def close(self) -> None:
         await self._client.aclose()
-
